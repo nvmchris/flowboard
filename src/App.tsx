@@ -26,6 +26,7 @@ import { Header } from './components/Header';
 import { BoardColumn } from './components/BoardColumn';
 import { CardView } from './components/CardView';
 import { CardDialog } from './components/CardDialog';
+import { ArchiveDialog } from './components/ArchiveDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { StorageNotice } from './components/StorageNotice';
 import { InlineForm } from './components/InlineForm';
@@ -42,6 +43,7 @@ export default function App() {
   const [addingColumnId, setAddingColumnId] = useState<string | null>(null);
   const [addingColumn, setAddingColumn] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
   const [activeDrag, setActiveDrag] = useState<{ id: string; type: 'card' | 'column' } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -70,7 +72,8 @@ export default function App() {
   }, [board, filters, filtering]);
 
   const stats = useMemo(() => {
-    const total = Object.keys(board.cards).length;
+    // Counted per column: `board.cards` also holds the archived cards.
+    const total = board.columnOrder.reduce((sum, id) => sum + board.columns[id].cardIds.length, 0);
     const lastColumn = board.columns[board.columnOrder[board.columnOrder.length - 1]];
     return { total, done: lastColumn?.cardIds.length ?? 0 };
   }, [board]);
@@ -145,6 +148,28 @@ export default function App() {
     notify(`Deleted column “${column.title}”`, true);
   }
 
+  function archiveCard(card: Card) {
+    dispatch({ type: 'card/archive', cardId: card.id });
+    notify(`Archived “${card.title}”`, true);
+  }
+
+  function archiveColumn(column: Column) {
+    const count = column.cardIds.length;
+    if (count === 0) return;
+    dispatch({ type: 'column/archive', columnId: column.id });
+    notify(`Archived ${count} ${count === 1 ? 'card' : 'cards'} from “${column.title}”`, true);
+  }
+
+  function restoreCard(card: Card) {
+    dispatch({ type: 'card/restore', cardId: card.id });
+    notify(`Restored “${card.title}”`, true);
+  }
+
+  function purgeCard(card: Card) {
+    dispatch({ type: 'card/purge', cardId: card.id });
+    notify(`Deleted “${card.title}”`, true);
+  }
+
   function exportBoard() {
     const name = `${board.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'board'}.flowboard.json`;
     downloadFile(name, JSON.stringify(board, null, 2), 'application/json');
@@ -184,6 +209,8 @@ export default function App() {
   const dragCard = activeDrag?.type === 'card' ? board.cards[activeDrag.id] : undefined;
   const dragColumn = activeDrag?.type === 'column' ? board.columns[activeDrag.id] : undefined;
 
+  const toastRegion = <Toast toast={toast} canUndo={canUndo} onDismiss={dismissToast} />;
+
   return (
     <div className="app">
       <Header
@@ -203,6 +230,7 @@ export default function App() {
         onImport={() => fileRef.current?.click()}
         onReset={resetBoard}
         onShowShortcuts={() => setShowShortcuts(true)}
+        onShowArchive={() => setShowArchive(true)}
         searchRef={searchRef}
       />
 
@@ -231,6 +259,7 @@ export default function App() {
                 dispatch={dispatch}
                 onOpenCard={(cardId) => setOpenCard(board.cards[cardId])}
                 onDelete={deleteColumn}
+                onArchive={archiveColumn}
                 adding={addingColumnId === columnId}
                 setAdding={(adding) => setAddingColumnId(adding ? columnId : null)}
               />
@@ -285,11 +314,18 @@ export default function App() {
           card={openCard}
           dispatch={dispatch}
           onDelete={deleteCard}
+          onArchive={archiveCard}
           onClose={() => setOpenCard(null)}
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
-      <Toast toast={toast} canUndo={canUndo} onDismiss={dismissToast} />
+      {showArchive ? (
+        <ArchiveDialog board={board} onRestore={restoreCard} onDelete={purgeCard} onClose={() => setShowArchive(false)}>
+          {toastRegion}
+        </ArchiveDialog>
+      ) : (
+        toastRegion
+      )}
     </div>
   );
 }

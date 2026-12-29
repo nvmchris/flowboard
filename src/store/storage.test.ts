@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { boardReducer } from './boardReducer';
 import { createSeedBoard } from './seed';
 import { BACKUP_KEY, STORAGE_KEY, backupBoard, loadBoard, parseBoard, saveBoard } from './storage';
 
@@ -37,6 +38,41 @@ describe('storage', () => {
       expect(parseBoard(board), breakIt.toString()).toBeNull();
     }
     expect(parseBoard({ hello: 'world' })).toBeNull();
+  });
+
+  it('keeps archived cards through a save and load', () => {
+    const board = boardReducer(createSeedBoard(), { type: 'card/archive', cardId: 'c4' });
+    saveBoard(board);
+    expect(loadBoard()).toEqual({ status: 'ok', board });
+  });
+
+  // Versions without the archive keep cards no column lists, so that is where archived cards live.
+  it('stores archived cards among the cards, outside every column', () => {
+    const board = boardReducer(createSeedBoard(), { type: 'card/archive', cardId: 'c4' });
+    expect(board.version).toBe(1);
+    expect(Object.keys(board)).toEqual(Object.keys(createSeedBoard()));
+    expect(parseBoard(JSON.parse(JSON.stringify(board)))?.cards.c4).toEqual(board.cards.c4);
+  });
+
+  it('rejects a damaged archived card instead of dropping it', () => {
+    const card = { id: 'old', title: 'Old', description: '', labelIds: [], priority: 'low', createdAt: 1 };
+    const broken = [
+      { ...card, archived: true },
+      { ...card, archived: null },
+      { ...card, archived: { at: 'now', columnId: 'todo' } },
+      { ...card, archived: { at: 1 } },
+      { ...card, title: 5, archived: { at: 1, columnId: 'todo' } },
+    ];
+    for (const value of broken) {
+      const board = createSeedBoard();
+      expect(parseBoard({ ...board, cards: { ...board.cards, old: value } }), JSON.stringify(value)).toBeNull();
+    }
+  });
+
+  it('drops the archive mark from a card that a column still lists', () => {
+    const board = createSeedBoard();
+    board.cards.c4.archived = { at: 1, columnId: 'todo' };
+    expect(parseBoard(board)?.cards.c4.archived).toBeUndefined();
   });
 
   it('fills harmless gaps instead of rejecting', () => {

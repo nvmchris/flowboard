@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardReducer, findColumnOfCard } from './boardReducer';
+import { boardReducer, findColumnOfCard, type BoardAction } from './boardReducer';
 import { createSeedBoard } from './seed';
 
 const seed = () => createSeedBoard();
@@ -101,5 +101,73 @@ describe('boardReducer', () => {
     boardReducer(before, { type: 'card/move', cardId: 'c1', toColumnId: 'done', toIndex: 0 });
     boardReducer(before, { type: 'column/delete', columnId: 'todo' });
     expect(before).toEqual(snapshot);
+  });
+
+  describe('archive', () => {
+    const run = (...actions: BoardAction[]) => actions.reduce(boardReducer, seed());
+
+    it('takes a card off its column but keeps it, remembering the column', () => {
+      const board = run({ type: 'card/archive', cardId: 'c4' });
+      expect(board.columns.todo.cardIds).toEqual(['c5']);
+      expect(board.cards.c4.archived).toMatchObject({ columnId: 'todo', at: expect.any(Number) });
+    });
+
+    it('archives all cards of a column', () => {
+      const board = run({ type: 'column/archive', columnId: 'done' });
+      expect(board.columns.done.cardIds).toEqual([]);
+      expect(board.cards.c8.archived?.columnId).toBe('done');
+      expect(board.cards.c9.archived?.columnId).toBe('done');
+    });
+
+    it('ignores an empty column and a card that is not on the board', () => {
+      const archived = run({ type: 'column/archive', columnId: 'done' }, { type: 'card/archive', cardId: 'c4' });
+      expect(boardReducer(archived, { type: 'column/archive', columnId: 'done' })).toBe(archived);
+      expect(boardReducer(archived, { type: 'card/archive', cardId: 'c4' })).toBe(archived);
+      expect(boardReducer(archived, { type: 'card/delete', cardId: 'c4' })).toBe(archived);
+    });
+
+    it('restores a card to its former column', () => {
+      const board = run({ type: 'card/archive', cardId: 'c4' }, { type: 'card/restore', cardId: 'c4' });
+      expect(board.columns.todo.cardIds).toEqual(['c5', 'c4']);
+      expect(board.cards.c4).not.toHaveProperty('archived');
+    });
+
+    it('restores to the first column when the former one is gone', () => {
+      const board = run(
+        { type: 'card/archive', cardId: 'c4' },
+        { type: 'column/delete', columnId: 'todo' },
+        { type: 'card/restore', cardId: 'c4' },
+      );
+      expect(board.columns.backlog.cardIds.at(-1)).toBe('c4');
+    });
+
+    it('keeps the card archived when there is no column to restore to', () => {
+      let board = run({ type: 'card/archive', cardId: 'c4' });
+      for (const columnId of board.columnOrder) board = boardReducer(board, { type: 'column/delete', columnId });
+      expect(boardReducer(board, { type: 'card/restore', cardId: 'c4' })).toBe(board);
+      expect(board.cards.c4.archived).toBeDefined();
+    });
+
+    it('survives clearing and deleting its former column', () => {
+      const archive: BoardAction = { type: 'card/archive', cardId: 'c4' };
+      expect(run(archive, { type: 'column/clear', columnId: 'todo' }).cards.c4).toBeDefined();
+      expect(run(archive, { type: 'column/delete', columnId: 'todo' }).cards.c4).toBeDefined();
+    });
+
+    it('deletes only archived cards for good', () => {
+      const board = run({ type: 'card/archive', cardId: 'c4' }, { type: 'card/purge', cardId: 'c4' });
+      expect(board.cards.c4).toBeUndefined();
+      const before = seed();
+      expect(boardReducer(before, { type: 'card/purge', cardId: 'c5' })).toBe(before);
+    });
+
+    it('never adds a card that is already marked as archived', () => {
+      const board = run({
+        type: 'card/add',
+        columnId: 'todo',
+        card: { id: 'back', title: 'Back', archived: { at: 1, columnId: 'done' } },
+      });
+      expect(board.cards.back).not.toHaveProperty('archived');
+    });
   });
 });

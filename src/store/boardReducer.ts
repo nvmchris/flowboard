@@ -10,9 +10,13 @@ export type BoardAction =
   | { type: 'column/delete'; columnId: string }
   | { type: 'column/move'; columnId: string; toIndex: number }
   | { type: 'column/clear'; columnId: string }
+  | { type: 'column/archive'; columnId: string }
   | { type: 'card/add'; columnId: string; card: Partial<Card> & { title: string } }
   | { type: 'card/update'; cardId: string; changes: Partial<Omit<Card, 'id'>> }
   | { type: 'card/delete'; cardId: string }
+  | { type: 'card/archive'; cardId: string }
+  | { type: 'card/restore'; cardId: string }
+  | { type: 'card/purge'; cardId: string }
   | { type: 'card/move'; cardId: string; toColumnId: string; toIndex: number };
 
 export function findColumnOfCard(board: Board, cardId: string): Column | undefined {
@@ -28,6 +32,16 @@ function moveItem<T>(list: T[], from: number, to: number): T[] {
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item);
   return next;
+}
+
+/** Takes cards off a column but keeps them in `board.cards`, see `Card.archived`. */
+function archiveCards(board: Board, column: Column, cardIds: string[]): Board {
+  if (cardIds.length === 0) return board;
+  const archived = { at: Date.now(), columnId: column.id };
+  const cards = { ...board.cards };
+  cardIds.forEach((id) => (cards[id] = { ...cards[id], archived }));
+  const remaining = column.cardIds.filter((id) => !cardIds.includes(id));
+  return { ...board, cards, columns: { ...board.columns, [column.id]: { ...column, cardIds: remaining } } };
 }
 
 export function boardReducer(board: Board, action: BoardAction): Board {
@@ -111,6 +125,7 @@ export function boardReducer(board: Board, action: BoardAction): Board {
         id: action.card.id ?? createId('card'),
         title,
       };
+      delete card.archived;
       return {
         ...board,
         cards: { ...board.cards, [card.id]: card },
@@ -139,6 +154,37 @@ export function boardReducer(board: Board, action: BoardAction): Board {
           [column.id]: { ...column, cardIds: column.cardIds.filter((id) => id !== action.cardId) },
         },
       };
+    }
+
+    case 'column/archive': {
+      const column = board.columns[action.columnId];
+      return column ? archiveCards(board, column, column.cardIds) : board;
+    }
+
+    case 'card/archive': {
+      const column = findColumnOfCard(board, action.cardId);
+      return column ? archiveCards(board, column, [action.cardId]) : board;
+    }
+
+    case 'card/restore': {
+      const card = board.cards[action.cardId];
+      if (!card?.archived) return board;
+      const { archived, ...restored } = card;
+      const columnId = Object.hasOwn(board.columns, archived.columnId) ? archived.columnId : board.columnOrder[0];
+      const column = board.columns[columnId];
+      if (!column) return board;
+      return {
+        ...board,
+        cards: { ...board.cards, [card.id]: restored },
+        columns: { ...board.columns, [column.id]: { ...column, cardIds: [...column.cardIds, card.id] } },
+      };
+    }
+
+    case 'card/purge': {
+      if (!board.cards[action.cardId]?.archived) return board;
+      const cards = { ...board.cards };
+      delete cards[action.cardId];
+      return { ...board, cards };
     }
 
     case 'card/move': {

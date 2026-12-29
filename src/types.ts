@@ -14,6 +14,8 @@ export interface Card {
   priority: Priority;
   dueDate?: string; // ISO date, yyyy-mm-dd
   createdAt: number;
+  /** Set on archived cards, which stay in `Board.cards` but are listed in no column. */
+  archived?: { at: number; columnId: string };
 }
 
 export interface Column {
