@@ -1,7 +1,9 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { StrictMode } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
+import { BACKUP_KEY, STORAGE_KEY } from './store/storage';
 
 beforeAll(() => {
   // jsdom does not implement <dialog> or matchMedia.
@@ -13,6 +15,31 @@ beforeAll(() => {
 
 describe('App', () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('backs up an unreadable board before saving and says so', () => {
+    localStorage.setItem(STORAGE_KEY, '{not json');
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    expect(localStorage.getItem(BACKUP_KEY)).toBe('{not json');
+    expect(localStorage.getItem(`${BACKUP_KEY}:2`)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('could not be read');
+    expect(screen.getByRole('button', { name: 'Download data' })).toBeInTheDocument();
+  });
+
+  it('keeps the original when the backup cannot be written', () => {
+    localStorage.setItem(STORAGE_KEY, '{not json');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    render(<App />);
+    vi.restoreAllMocks();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('{not json');
+    expect(screen.getByRole('alert')).toHaveTextContent('will not be saved');
+  });
 
   it('renders the demo board on first visit', () => {
     render(<App />);
