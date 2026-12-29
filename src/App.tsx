@@ -13,11 +13,12 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import type { Board, Card, Column, Filters } from './types';
+import type { Card, Column, Filters } from './types';
 import { useBoard } from './store/useBoard';
 import { findColumnOfCard } from './store/boardReducer';
 import { createSeedBoard } from './store/seed';
-import { isBoard } from './store/storage';
+import { parseBoard } from './store/storage';
+import { downloadFile } from './utils/download';
 import { useTheme } from './hooks/useTheme';
 import { useHotkeys } from './hooks/useHotkeys';
 import { EMPTY_FILTERS, isFilterActive, matchesFilters } from './utils/filter';
@@ -26,12 +27,13 @@ import { BoardColumn } from './components/BoardColumn';
 import { CardView } from './components/CardView';
 import { CardDialog } from './components/CardDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { StorageNotice } from './components/StorageNotice';
 import { InlineForm } from './components/InlineForm';
 import { Toast, type ToastMessage } from './components/Toast';
 import { PlusIcon } from './components/Icons';
 
 export default function App() {
-  const { board, dispatch, undo, redo, canUndo, canRedo, beginTransaction, endTransaction, cancelTransaction } =
+  const { board, recovery, dispatch, undo, redo, canUndo, canRedo, beginTransaction, endTransaction, cancelTransaction } =
     useBoard();
   const { theme, toggle: toggleTheme } = useTheme();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
@@ -143,22 +145,18 @@ export default function App() {
   }
 
   function exportBoard() {
-    const blob = new Blob([JSON.stringify(board, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${board.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'board'}.flowboard.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const name = `${board.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'board'}.flowboard.json`;
+    downloadFile(name, JSON.stringify(board, null, 2), 'application/json');
     notify('Board exported');
   }
 
   async function importBoard(file: File) {
     try {
       const parsed: unknown = JSON.parse(await file.text());
-      if (!isBoard(parsed)) throw new Error('invalid');
-      dispatch({ type: 'board/replace', board: parsed as Board });
-      notify(`Imported “${(parsed as Board).title}”`, true);
+      const imported = parseBoard(parsed);
+      if (!imported) throw new Error('invalid');
+      dispatch({ type: 'board/replace', board: imported });
+      notify(`Imported “${imported.title}”`, true);
     } catch {
       notify('That file is not a valid Flowboard export');
     }
@@ -205,6 +203,8 @@ export default function App() {
         onShowShortcuts={() => setShowShortcuts(true)}
         searchRef={searchRef}
       />
+
+      {recovery && <StorageNotice recovery={recovery} />}
 
       {filtering && <p className="filter-hint">Filters active — drag & drop is paused until you clear them.</p>}
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board } from '../types';
 import { boardReducer, type BoardAction } from './boardReducer';
 import { createSeedBoard } from './seed';
-import { loadBoard, saveBoard } from './storage';
+import { backupBoard, loadBoard, saveBoard } from './storage';
 
 const HISTORY_LIMIT = 50;
 
@@ -15,17 +15,30 @@ interface History {
 /** Actions that happen continuously during a drag and should not each create an undo step. */
 const TRANSIENT: ReadonlySet<BoardAction['type']> = new Set(['card/move', 'column/move']);
 
+/** Stored data that could not be read; `backupKey` is null if it could not be copied aside. */
+export interface Recovery {
+  raw: string;
+  backupKey: string | null;
+}
+
+/** Runs before anything is saved. Repeatable, because StrictMode calls initialisers twice. */
+function openBoard(): { board: Board; recovery: Recovery | null } {
+  const stored = loadBoard();
+  if (stored.status === 'ok') return { board: stored.board, recovery: null };
+  const recovery = stored.status === 'unreadable' ? { raw: stored.raw, backupKey: backupBoard(stored.raw) } : null;
+  return { board: createSeedBoard(), recovery };
+}
+
 export function useBoard() {
-  const [history, setHistory] = useState<History>(() => ({
-    past: [],
-    present: loadBoard() ?? createSeedBoard(),
-    future: [],
-  }));
+  const [{ board: initialBoard, recovery }] = useState(openBoard);
+  const [history, setHistory] = useState<History>(() => ({ past: [], present: initialBoard, future: [] }));
+  // Without a backup the stored text is the only copy, so it must not be overwritten.
+  const readOnly = recovery !== null && recovery.backupKey === null;
   const dragSnapshot = useRef<Board | null>(null);
 
   useEffect(() => {
-    saveBoard(history.present);
-  }, [history.present]);
+    if (!readOnly) saveBoard(history.present);
+  }, [history.present, readOnly]);
 
   const dispatch = useCallback((action: BoardAction) => {
     setHistory((h) => {
@@ -82,6 +95,7 @@ export function useBoard() {
 
   return {
     board: history.present,
+    recovery,
     dispatch,
     undo,
     redo,
