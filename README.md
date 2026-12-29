@@ -32,6 +32,7 @@
 - **Import / export** the board as JSON to back it up or move it to another device
 - **Light & dark theme** that follows your system and can be toggled with one key
 - **Offline-first**: no account, no server. Everything is stored in `localStorage`
+- **Several tabs** stay in sync. A change from another tab clears this tab's undo history
 - **Accessible**: native `<dialog>` modals, ARIA labels, a visible focus ring and reduced-motion support
 - **Responsive**: columns snap into place on phones
 

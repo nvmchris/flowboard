@@ -16,33 +16,34 @@ interface Props {
 const PRIORITIES: Priority[] = ['low', 'medium', 'high'];
 
 export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) {
-  const [draft, setDraft] = useState(card);
+  // Only what the user changed is kept and saved; other fields follow changes from other tabs.
+  const [edits, setEdits] = useState<Partial<Card>>({});
+  const [pickedColumnId, setPickedColumnId] = useState<string | null>(null);
+  const draft = { ...card, ...edits };
+  const deleted = !Object.hasOwn(board.cards, card.id);
   const column = findColumnOfCard(board, card.id);
-  const [columnId, setColumnId] = useState(column?.id ?? '');
+  const fallbackColumnId = column?.id ?? board.columnOrder[0];
+  const columnId = pickedColumnId && board.columns[pickedColumnId] ? pickedColumnId : fallbackColumnId;
+
+  function edit(changes: Partial<Card>) {
+    setEdits((e) => ({ ...e, ...changes }));
+  }
 
   function save() {
-    dispatch({
-      type: 'card/update',
-      cardId: card.id,
-      changes: {
-        title: draft.title,
-        description: draft.description,
-        priority: draft.priority,
-        labelIds: draft.labelIds,
-        dueDate: draft.dueDate || undefined,
-      },
-    });
-    if (column && columnId && columnId !== column.id) {
-      dispatch({ type: 'card/move', cardId: card.id, toColumnId: columnId, toIndex: Infinity });
+    if (deleted) {
+      if (!columnId) return;
+      dispatch({ type: 'card/add', columnId, card: { ...draft, title: draft.title.trim() || card.title } });
+    } else {
+      if (Object.keys(edits).length > 0) dispatch({ type: 'card/update', cardId: card.id, changes: edits });
+      if (column && columnId !== column.id) {
+        dispatch({ type: 'card/move', cardId: card.id, toColumnId: columnId, toIndex: Infinity });
+      }
     }
     onClose();
   }
 
   function toggleLabel(id: string) {
-    setDraft((d) => ({
-      ...d,
-      labelIds: d.labelIds.includes(id) ? d.labelIds.filter((l) => l !== id) : [...d.labelIds, id],
-    }));
+    edit({ labelIds: draft.labelIds.includes(id) ? draft.labelIds.filter((l) => l !== id) : [...draft.labelIds, id] });
   }
 
   return (
@@ -51,12 +52,16 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn btn--danger-ghost" onClick={() => onDelete(card)}>
-            <TrashIcon size={15} /> Delete
-          </button>
+          {!deleted && (
+            <button type="button" className="btn btn--danger-ghost" onClick={() => onDelete(card)}>
+              <TrashIcon size={15} /> Delete
+            </button>
+          )}
           <span className="spacer" />
           <button type="button" className="btn btn--ghost" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn--primary" onClick={save}>Save changes</button>
+          <button type="button" className="btn btn--primary" onClick={save} disabled={deleted && !columnId}>
+            {deleted ? 'Restore card' : 'Save changes'}
+          </button>
         </>
       }
     >
@@ -67,13 +72,17 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
           save();
         }}
       >
+        {deleted && (
+          <p role="alert">This card was deleted, possibly in another tab. Restore it to keep your text.</p>
+        )}
+
         <label className="field">
           <span className="field__label">Title</span>
           <input
             className="input"
             value={draft.title}
             autoFocus
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            onChange={(e) => edit({ title: e.target.value })}
           />
         </label>
 
@@ -84,7 +93,7 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
             rows={4}
             placeholder="Add more details…"
             value={draft.description}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            onChange={(e) => edit({ description: e.target.value })}
           />
         </label>
 
@@ -94,7 +103,7 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
             <select
               className="input"
               value={columnId}
-              onChange={(e) => setColumnId(e.target.value)}
+              onChange={(e) => setPickedColumnId(e.target.value)}
             >
               {board.columnOrder.map((id) => (
                 <option key={id} value={id}>{board.columns[id].title}</option>
@@ -107,7 +116,7 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
               className="input"
               type="date"
               value={draft.dueDate ?? ''}
-              onChange={(e) => setDraft({ ...draft, dueDate: e.target.value || undefined })}
+              onChange={(e) => edit({ dueDate: e.target.value || undefined })}
             />
           </label>
         </div>
@@ -121,7 +130,7 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
                 type="button"
                 className={`segmented__item segmented__item--${p}`}
                 aria-pressed={draft.priority === p}
-                onClick={() => setDraft({ ...draft, priority: p })}
+                onClick={() => edit({ priority: p })}
               >
                 <span className={`priority__dot priority--${p}`} />
                 {p[0].toUpperCase() + p.slice(1)}

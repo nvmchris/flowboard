@@ -1,9 +1,11 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
-import { BACKUP_KEY, STORAGE_KEY } from './store/storage';
+import { boardReducer, type BoardAction } from './store/boardReducer';
+import { createSeedBoard } from './store/seed';
+import { BACKUP_KEY, STORAGE_KEY, loadBoard, saveBoard } from './store/storage';
 
 beforeAll(() => {
   // jsdom does not implement <dialog> or matchMedia.
@@ -12,6 +14,21 @@ beforeAll(() => {
   };
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
 });
+
+/** Another tab applies `action` to the stored board. */
+function otherTab(action: BoardAction) {
+  const stored = loadBoard();
+  saveBoard(boardReducer(stored.status === 'ok' ? stored.board : createSeedBoard(), action));
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
+  });
+}
+
+function storedBoard() {
+  const stored = loadBoard();
+  if (stored.status !== 'ok') throw new Error('no board stored');
+  return stored.board;
+}
 
 describe('App', () => {
   beforeEach(() => localStorage.clear());
@@ -72,5 +89,57 @@ describe('App', () => {
     expect(screen.queryByText('Card cover images')).not.toBeInTheDocument();
     await user.click(within(screen.getByRole('status', { name: 'Notifications' })).getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Card cover images')).toBeInTheDocument();
+  });
+
+  it('keeps typed text in the card editor and saves only what was changed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByText('Card cover images'));
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    await user.clear(title);
+    await user.type(title, 'My title');
+    const cardId = Object.values(storedBoard().cards).find((c) => c.title === 'Card cover images')!.id;
+    otherTab({ type: 'card/update', cardId, changes: { title: 'Their title', description: 'Their text' } });
+    otherTab({ type: 'card/move', cardId, toColumnId: 'done', toIndex: 0 });
+    expect(title).toHaveValue('My title');
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Their text');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(storedBoard().cards[cardId]).toMatchObject({ title: 'My title', description: 'Their text' });
+    expect(storedBoard().columns.done.cardIds[0]).toBe(cardId);
+  });
+
+  it('keeps the editor open when its card is deleted elsewhere and can restore it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByText('Card cover images'));
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), ' my notes');
+    const cardId = Object.values(storedBoard().cards).find((c) => c.title === 'Card cover images')!.id;
+    otherTab({ type: 'card/update', cardId, changes: { priority: 'high' } });
+    otherTab({ type: 'card/delete', cardId });
+    expect(screen.getByRole('alert')).toHaveTextContent('deleted');
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore card' }));
+    expect(storedBoard().cards[cardId].description).toContain('my notes');
+    expect(storedBoard().cards[cardId].priority).toBe('high');
+  });
+
+  it('does not undo a rename made elsewhere when a column title is left unchanged', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    otherTab({ type: 'column/rename', columnId: 'todo', title: 'Next' });
+    await user.dblClick(screen.getByRole('heading', { name: 'Next' }));
+    expect(screen.getByRole('textbox', { name: 'Column title' })).toHaveValue('Next');
+    await user.tab();
+    expect(storedBoard().columns.todo.title).toBe('Next');
+  });
+
+  it('withdraws the undo offer of a toast after a remote change', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByText('Card cover images'));
+    await user.click(screen.getByRole('button', { name: /delete/i }));
+    otherTab({ type: 'board/rename', title: 'Remote' });
+    const toasts = screen.getByRole('status', { name: 'Notifications' });
+    expect(within(toasts).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });
