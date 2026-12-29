@@ -8,10 +8,12 @@ export interface ToastMessage {
 
 interface Props {
   toast: ToastMessage | null;
+  /** False once there is nothing to undo, e.g. after another tab changed the board. */
+  canUndo: boolean;
   onDismiss: () => void;
 }
 
-export function Toast({ toast, onDismiss }: Props) {
+export function Toast({ toast, canUndo, onDismiss }: Props) {
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(onDismiss, 5000);
@@ -23,7 +25,7 @@ export function Toast({ toast, onDismiss }: Props) {
       {toast && (
         <div className="toast" key={toast.id}>
           <span>{toast.text}</span>
-          {toast.action && (
+          {toast.action && canUndo && (
             <button
               type="button"
               className="toast__action"

@@ -34,7 +34,8 @@ export function BoardColumn({
   setAdding,
 }: Props) {
   const [editingTitle, setEditingTitle] = useState(false);
-  const [title, setTitle] = useState(column.title);
+  // Null until the user types, so an untouched input follows renames from other tabs.
+  const [title, setTitle] = useState<string | null>(null);
 
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
     id: column.id,
@@ -46,11 +47,10 @@ export function BoardColumn({
 
   function commitTitle() {
     setEditingTitle(false);
-    if (title.trim() && title.trim() !== column.title) {
+    if (title?.trim() && title.trim() !== column.title) {
       dispatch({ type: 'column/rename', columnId: column.id, title });
-    } else {
-      setTitle(column.title);
     }
+    setTitle(null);
   }
 
   function promptWipLimit() {
@@ -73,7 +73,7 @@ export function BoardColumn({
         {editingTitle ? (
           <input
             className="column__title-input"
-            value={title}
+            value={title ?? column.title}
             autoFocus
             aria-label="Column title"
             onChange={(e) => setTitle(e.target.value)}
@@ -82,7 +82,7 @@ export function BoardColumn({
               e.stopPropagation();
               if (e.key === 'Enter') commitTitle();
               if (e.key === 'Escape') {
-                setTitle(column.title);
+                setTitle(null);
                 setEditingTitle(false);
               }
             }}

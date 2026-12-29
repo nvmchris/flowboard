@@ -37,7 +37,8 @@ export default function App() {
     useBoard();
   const { theme, toggle: toggleTheme } = useTheme();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
-  const [openCardId, setOpenCardId] = useState<string | null>(null);
+  // The card as last seen, so the editor survives its deletion in another tab.
+  const [openCard, setOpenCard] = useState<Card | null>(null);
   const [addingColumnId, setAddingColumnId] = useState<string | null>(null);
   const [addingColumn, setAddingColumn] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -135,7 +136,7 @@ export default function App() {
 
   function deleteCard(card: Card) {
     dispatch({ type: 'card/delete', cardId: card.id });
-    setOpenCardId(null);
+    setOpenCard(null);
     notify(`Deleted “${card.title}”`, true);
   }
 
@@ -178,7 +179,8 @@ export default function App() {
     'mod+y': redo,
   });
 
-  const openCard = openCardId ? board.cards[openCardId] : undefined;
+  const liveCard = openCard && board.cards[openCard.id];
+  if (liveCard && liveCard !== openCard) setOpenCard(liveCard);
   const dragCard = activeDrag?.type === 'card' ? board.cards[activeDrag.id] : undefined;
   const dragColumn = activeDrag?.type === 'column' ? board.columns[activeDrag.id] : undefined;
 
@@ -227,7 +229,7 @@ export default function App() {
                 labels={board.labels}
                 dragDisabled={filtering}
                 dispatch={dispatch}
-                onOpenCard={setOpenCardId}
+                onOpenCard={(cardId) => setOpenCard(board.cards[cardId])}
                 onDelete={deleteColumn}
                 adding={addingColumnId === columnId}
                 setAdding={(adding) => setAddingColumnId(adding ? columnId : null)}
@@ -283,11 +285,11 @@ export default function App() {
           card={openCard}
           dispatch={dispatch}
           onDelete={deleteCard}
-          onClose={() => setOpenCardId(null)}
+          onClose={() => setOpenCard(null)}
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
-      <Toast toast={toast} onDismiss={dismissToast} />
+      <Toast toast={toast} canUndo={canUndo} onDismiss={dismissToast} />
     </div>
   );
 }
