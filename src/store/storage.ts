@@ -39,6 +39,10 @@ function parseCard(value: unknown, id: string): Card | null {
   };
 }
 
+function isArchiveMark(value: unknown): boolean {
+  return isObject(value) && Number.isFinite(value.at) && typeof value.columnId === 'string';
+}
+
 function parseColumn(value: unknown, id: string): Column | null {
   if (!isObject(value)) return null;
   const title = text(value.title);
@@ -78,8 +82,18 @@ export function parseBoard(value: unknown): Board | null {
       if (!Object.hasOwn(value.cards, cardId)) return null;
       const card = parseCard(value.cards[cardId], cardId);
       if (!card) return null;
+      delete card.archived; // A card on the board is not archived.
       cards[cardId] = card;
     }
+  }
+
+  // Archived cards are listed in no column. They are shown in the archive, so must be just as sound.
+  const listed = new Set(columnOrder.flatMap((id) => columns[id].cardIds));
+  for (const [cardId, raw] of Object.entries(value.cards)) {
+    if (listed.has(cardId) || !isObject(raw) || !Object.hasOwn(raw, 'archived')) continue;
+    const card = parseCard(raw, cardId);
+    if (!card || !isArchiveMark(raw.archived)) return null;
+    cards[cardId] = card;
   }
 
   return { version: 1, title: value.title, columnOrder, columns, cards, labels };

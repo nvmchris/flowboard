@@ -5,6 +5,7 @@ import { isFilterActive } from '../utils/filter';
 import { Logo } from './Logo';
 import { Menu } from './Menu';
 import {
+  ArchiveIcon,
   DownloadIcon,
   KeyboardIcon,
   MoonIcon,
@@ -34,6 +35,7 @@ interface Props {
   onImport: () => void;
   onReset: () => void;
   onShowShortcuts: () => void;
+  onShowArchive: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -106,6 +108,7 @@ export function Header({ searchRef, ...props }: Props) {
             label="Board actions"
             trigger={<MoreIcon />}
             items={[
+              { label: 'Archived cards', icon: <ArchiveIcon size={14} />, onSelect: props.onShowArchive },
               { label: 'Export as JSON', icon: <DownloadIcon size={14} />, onSelect: props.onExport },
               { label: 'Import from JSON', icon: <UploadIcon size={14} />, onSelect: props.onImport },
               { label: 'Keyboard shortcuts', icon: <KeyboardIcon size={14} />, onSelect: props.onShowShortcuts },

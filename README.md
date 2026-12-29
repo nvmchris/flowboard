@@ -26,6 +26,7 @@
 
 - **Drag & drop** cards between columns and reorder the columns themselves, with mouse, touch or keyboard
 - **Rich cards** with labels, priorities (low, medium, high), due dates (overdue ones are highlighted) and descriptions
+- **Archive** finished cards, one at a time or a whole column, then search and restore them
 - **WIP limits** per column. The counter turns red when a column gets overloaded
 - **Search & filters** by text, label and priority
 - **Undo / redo** for every change, including a whole drag in one step

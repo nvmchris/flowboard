@@ -6,7 +6,7 @@ import type { BoardAction } from '../store/boardReducer';
 import { SortableCard } from './SortableCard';
 import { InlineForm } from './InlineForm';
 import { Menu } from './Menu';
-import { MoreIcon, PlusIcon, TrashIcon } from './Icons';
+import { ArchiveIcon, MoreIcon, PlusIcon, TrashIcon } from './Icons';
 
 interface Props {
   column: Column;
@@ -17,6 +17,7 @@ interface Props {
   dispatch: (action: BoardAction) => void;
   onOpenCard: (cardId: string) => void;
   onDelete: (column: Column) => void;
+  onArchive: (column: Column) => void;
   adding: boolean;
   setAdding: (adding: boolean) => void;
 }
@@ -30,6 +31,7 @@ export function BoardColumn({
   dispatch,
   onOpenCard,
   onDelete,
+  onArchive,
   adding,
   setAdding,
 }: Props) {
@@ -103,6 +105,7 @@ export function BoardColumn({
             { label: 'Add card', icon: <PlusIcon size={14} />, onSelect: () => setAdding(true) },
             { label: 'Rename column', onSelect: () => setEditingTitle(true) },
             { label: column.wipLimit ? 'Change WIP limit' : 'Set WIP limit', onSelect: promptWipLimit },
+            { label: 'Archive all cards', icon: <ArchiveIcon size={14} />, onSelect: () => onArchive(column) },
             { label: 'Clear all cards', onSelect: () => dispatch({ type: 'column/clear', columnId: column.id }) },
             { label: 'Delete column', icon: <TrashIcon size={14} />, danger: true, onSelect: () => onDelete(column) },
           ]}

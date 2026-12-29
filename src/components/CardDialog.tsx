@@ -3,24 +3,26 @@ import type { Board, Card, Priority } from '../types';
 import type { BoardAction } from '../store/boardReducer';
 import { findColumnOfCard } from '../store/boardReducer';
 import { Dialog } from './Dialog';
-import { TrashIcon } from './Icons';
+import { ArchiveIcon, TrashIcon } from './Icons';
 
 interface Props {
   board: Board;
   card: Card;
   dispatch: (action: BoardAction) => void;
   onDelete: (card: Card) => void;
+  onArchive: (card: Card) => void;
   onClose: () => void;
 }
 
 const PRIORITIES: Priority[] = ['low', 'medium', 'high'];
 
-export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) {
+export function CardDialog({ board, card, dispatch, onDelete, onArchive, onClose }: Props) {
   // Only what the user changed is kept and saved; other fields follow changes from other tabs.
   const [edits, setEdits] = useState<Partial<Card>>({});
   const [pickedColumnId, setPickedColumnId] = useState<string | null>(null);
   const draft = { ...card, ...edits };
   const deleted = !Object.hasOwn(board.cards, card.id);
+  const archived = !deleted && board.cards[card.id].archived !== undefined;
   const column = findColumnOfCard(board, card.id);
   const fallbackColumnId = column?.id ?? board.columnOrder[0];
   const columnId = pickedColumnId && board.columns[pickedColumnId] ? pickedColumnId : fallbackColumnId;
@@ -42,6 +44,12 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
     onClose();
   }
 
+  /** Saves pending edits first, so archiving does not lose them. */
+  function archive() {
+    save();
+    onArchive({ ...draft, title: draft.title.trim() || card.title });
+  }
+
   function toggleLabel(id: string) {
     edit({ labelIds: draft.labelIds.includes(id) ? draft.labelIds.filter((l) => l !== id) : [...draft.labelIds, id] });
   }
@@ -52,10 +60,15 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
       onClose={onClose}
       footer={
         <>
-          {!deleted && (
-            <button type="button" className="btn btn--danger-ghost" onClick={() => onDelete(card)}>
-              <TrashIcon size={15} /> Delete
-            </button>
+          {!deleted && !archived && (
+            <>
+              <button type="button" className="btn btn--danger-ghost" onClick={() => onDelete(card)}>
+                <TrashIcon size={15} /> Delete
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={archive}>
+                <ArchiveIcon size={15} /> Archive
+              </button>
+            </>
           )}
           <span className="spacer" />
           <button type="button" className="btn btn--ghost" onClick={onClose}>Cancel</button>
@@ -97,19 +110,25 @@ export function CardDialog({ board, card, dispatch, onDelete, onClose }: Props) 
           />
         </label>
 
+        {archived && (
+          <p role="alert">This card was archived, possibly in another tab. Saving keeps it in the archive.</p>
+        )}
+
         <div className="field-row">
-          <label className="field">
-            <span className="field__label">Column</span>
-            <select
-              className="input"
-              value={columnId}
-              onChange={(e) => setPickedColumnId(e.target.value)}
-            >
-              {board.columnOrder.map((id) => (
-                <option key={id} value={id}>{board.columns[id].title}</option>
-              ))}
-            </select>
-          </label>
+          {!archived && (
+            <label className="field">
+              <span className="field__label">Column</span>
+              <select
+                className="input"
+                value={columnId}
+                onChange={(e) => setPickedColumnId(e.target.value)}
+              >
+                {board.columnOrder.map((id) => (
+                  <option key={id} value={id}>{board.columns[id].title}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="field">
             <span className="field__label">Due date</span>
             <input
